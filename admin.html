@@ -4,80 +4,60 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Update Scholar Stats</title>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #121212;
-      color: #ffffff;
-      padding: 20px;
-      max-width: 440px;
-      margin: 0 auto;
+      background: #121212; color: #fff; padding: 20px; max-width: 440px; margin: 0 auto;
     }
-    h2 {
-      font-size: 20px;
-      margin-bottom: 16px;
-      color: #64b5f6;
+    h2 { font-size: 20px; margin-bottom: 14px; color: #64b5f6; }
+    label { display: block; font-size: 13px; color: #bbb; margin-top: 12px; margin-bottom: 4px; }
+    input[type="text"], input[type="number"], input[type="password"] {
+      width: 100%; padding: 12px; font-size: 16px; border-radius: 8px;
+      border: 1px solid #333; background: #1e1e1e; color: #fff; box-sizing: border-box;
     }
-    label {
-      display: block;
-      font-size: 13px;
-      color: #bbbbbb;
-      margin-top: 12px;
-      margin-bottom: 4px;
+    .upload-box {
+      display: block; width: 100%; padding: 14px; margin-top: 8px; margin-bottom: 8px;
+      background: #1b2838; border: 2px dashed #64b5f6; border-radius: 8px;
+      color: #64b5f6; text-align: center; font-weight: bold; font-size: 15px;
+      cursor: pointer; box-sizing: border-box;
     }
-    input {
-      width: 100%;
-      padding: 12px;
-      font-size: 16px;
-      border-radius: 8px;
-      border: 1px solid #333333;
-      background: #1e1e1e;
-      color: #ffffff;
-      box-sizing: border-box;
-    }
+    input[type="file"] { display: none; }
     button {
-      width: 100%;
-      padding: 14px;
-      margin-top: 20px;
-      font-size: 16px;
-      font-weight: bold;
-      background: #2196f3;
-      color: #ffffff;
-      border: none;
-      border-radius: 8px;
-      cursor: pointer;
+      width: 100%; padding: 14px; margin-top: 20px; font-size: 16px; font-weight: bold;
+      background: #2196f3; color: #fff; border: none; border-radius: 8px; cursor: pointer;
     }
-    button:active {
-      background: #1976d2;
-    }
-    #msg {
-      margin-top: 14px;
-      font-size: 14px;
-      text-align: center;
-      line-height: 1.4;
-    }
+    button:active { background: #1976d2; }
+    #ocr-status { font-size: 13px; color: #ffb74d; margin-top: 6px; text-align: center; min-height: 18px; }
+    #msg { margin-top: 14px; font-size: 14px; text-align: center; }
   </style>
 </head>
 <body>
   <h2>Update Google Scholar Stats</h2>
 
+  <label class="upload-box" for="screenshotInput">
+    Upload Google Scholar Screenshot (Auto-Fill)
+  </label>
+  <input type="file" id="screenshotInput" accept="image/*" onchange="readScreenshot(event)">
+  <div id="ocr-status"></div>
+
   <label>GitHub Token (Saved locally on your phone only)</label>
-  <input type="password" id="token" placeholder="github_ptach">
+  <input type="password" id="token" placeholder="github_pat_...">
 
   <label>Total Citations</label>
-  <input type="number" id="citations" placeholder="e.g. 289">
+  <input type="number" id="citations" value="291">
 
   <label>h-index</label>
-  <input type="number" id="hIndex" placeholder="e.g. 12">
+  <input type="number" id="hIndex" value="12">
 
   <label>i10-index</label>
-  <input type="number" id="i10Index" placeholder="e.g. 13">
+  <input type="number" id="i10Index" value="13">
 
-  <label>Years (comma-separated)</label>
+  <label>Years (2020 to current year)</label>
   <input type="text" id="years" value="2020, 2021, 2022, 2023, 2024, 2025, 2026">
 
-  <label>Citations per Year (comma-separated)</label>
-  <input type="text" id="counts" placeholder="e.g. 10, 36, 42, 40, 62, 55, 44">
+  <label>Citations per Year (matching each year above)</label>
+  <input type="text" id="counts" value="10, 36, 42, 40, 62, 55, 45">
 
   <button onclick="saveData()">Save & Update Website</button>
   <div id="msg"></div>
@@ -87,18 +67,94 @@
     const REPO = 'rajeev2007.github.io';
     const PATH = 'data.json';
 
+    let baselineCitations = 291;
+
+    function ensureCurrentYear() {
+      const currentYear = String(new Date().getFullYear());
+      const yearsInput = document.getElementById('years');
+      const countsInput = document.getElementById('counts');
+
+      let yearsArr = yearsInput.value.split(',').map(s => s.trim()).filter(Boolean);
+      let countsArr = countsInput.value.split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
+
+      if (yearsArr.length > 0 && parseInt(currentYear, 10) > parseInt(yearsArr[yearsArr.length - 1], 10)) {
+        yearsArr.push(currentYear);
+        countsArr.push(0);
+        yearsInput.value = yearsArr.join(', ');
+        countsInput.value = countsArr.join(', ');
+      }
+    }
+
     document.getElementById('token').value = localStorage.getItem('gh_scholar_token') || '';
 
     fetch('data.json?t=' + Date.now())
-      .then(r => r.json())
+      .then(r => r.ok ? r.json() : null)
       .then(d => {
-        document.getElementById('citations').value = d.citations || '';
-        document.getElementById('hIndex').value = d.hIndex || '';
-        document.getElementById('i10Index').value = d.i10Index || '';
-        if (d.years) document.getElementById('years').value = d.years.join(', ');
-        if (d.counts) document.getElementById('counts').value = d.counts.join(', ');
+        if (!d) {
+          ensureCurrentYear();
+          return;
+        }
+        if (d.citations) {
+          document.getElementById('citations').value = d.citations;
+          baselineCitations = parseInt(d.citations, 10) || 291;
+        }
+        if (d.hIndex) document.getElementById('hIndex').value = d.hIndex;
+        if (d.i10Index) document.getElementById('i10Index').value = d.i10Index;
+        if (Array.isArray(d.years) && d.years.length) {
+          document.getElementById('years').value = d.years.join(', ');
+        }
+        if (Array.isArray(d.counts) && d.counts.length) {
+          document.getElementById('counts').value = d.counts.join(', ');
+        }
+        ensureCurrentYear();
       })
-      .catch(() => {});
+      .catch(() => {
+        ensureCurrentYear();
+      });
+
+    async function readScreenshot(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const status = document.getElementById('ocr-status');
+      status.style.color = '#ffb74d';
+      status.textContent = 'Reading screenshot... (takes ~3-5 seconds)';
+
+      try {
+        const result = await Tesseract.recognize(file, 'eng');
+        const text = result.data.text;
+
+        const citMatch = text.match(/Citations\s+(\d+)/i);
+        const hMatch = text.match(/h-index\s+(\d+)/i);
+        const i10Match = text.match(/i10-index\s+(\d+)/i);
+
+        if (hMatch) document.getElementById('hIndex').value = hMatch[1];
+        if (i10Match) document.getElementById('i10Index').value = i10Match[1];
+
+        ensureCurrentYear();
+
+        if (citMatch) {
+          const newTotal = parseInt(citMatch[1], 10);
+          document.getElementById('citations').value = newTotal;
+
+          const diff = newTotal - baselineCitations;
+          if (diff > 0) {
+            const countsInput = document.getElementById('counts');
+            let countsArr = countsInput.value.split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
+            if (countsArr.length > 0) {
+              countsArr[countsArr.length - 1] += diff;
+              countsInput.value = countsArr.join(', ');
+              baselineCitations = newTotal;
+            }
+          }
+        }
+
+        status.style.color = '#81c784';
+        status.textContent = 'Auto-filled! Verify numbers below & tap Save.';
+      } catch (err) {
+        status.style.color = '#ff8a80';
+        status.textContent = 'Could not read image. Please enter numbers manually.';
+      }
+    }
 
     async function saveData() {
       const msg = document.getElementById('msg');
@@ -110,46 +166,47 @@
       }
       localStorage.setItem('gh_scholar_token', token);
 
+      const yearsArr = document.getElementById('years').value.split(',').map(s => s.trim()).filter(Boolean);
+      const countsArr = document.getElementById('counts').value.split(',').map(s => parseInt(s.trim(), 10)).filter(n => !isNaN(n));
+
+      if (yearsArr.length !== countsArr.length) {
+        msg.style.color = '#ff8a80';
+        msg.textContent = `Mismatch: ${yearsArr.length} years vs ${countsArr.length} citation counts.`;
+        return;
+      }
+
       const payload = {
         citations: document.getElementById('citations').value.trim(),
         hIndex: document.getElementById('hIndex').value.trim(),
         i10Index: document.getElementById('i10Index').value.trim(),
-        years: document.getElementById('years').value.split(',').map(s => s.trim()).filter(Boolean),
-        counts: document.getElementById('counts').value.split(',').map(s => parseInt(s.trim(), 10))
+        years: yearsArr,
+        counts: countsArr
       };
 
       msg.style.color = '#90caf9';
       msg.textContent = 'Updating GitHub...';
 
       const apiHost = ['api', 'github', 'com'].join('.');
-      const apiUrl = 'https://' + apiHost + `/repos/${OWNER}/${REPO}/contents/${PATH}`;
-      const headers = {
-        'Authorization': `Bearer ${token}`,
-        'Accept': 'application/vnd.github+json'
-      };
+      const apiUrl = `https://${apiHost}/repos/${OWNER}/${REPO}/contents/${PATH}`;
+      const headers = { 'Authorization': `Bearer ${token}`, 'Accept': 'application/vnd.github+json' };
 
       try {
         const getRes = await fetch(apiUrl, { headers });
         const fileInfo = getRes.ok ? await getRes.json() : {};
 
         const contentB64 = btoa(unescape(encodeURIComponent(JSON.stringify(payload, null, 2))));
-        const putBody = {
-          message: 'Update Google Scholar stats from mobile',
-          content: contentB64
-        };
-        if (fileInfo.sha) {
-          putBody.sha = fileInfo.sha;
-        }
-
         const putRes = await fetch(apiUrl, {
           method: 'PUT',
           headers,
-          body: JSON.stringify(putBody)
+          body: JSON.stringify({
+            message: 'Update Google Scholar stats from mobile',
+            content: contentB64,
+            sha: fileInfo.sha
+          })
         });
 
-        if (!putRes.ok) {
-          throw new Error('GitHub rejected update (verify token has Contents: Read & Write)');
-        }
+        if (!putRes.ok) throw new Error('GitHub rejected update (check token permissions)');
+        baselineCitations = parseInt(payload.citations, 10) || baselineCitations;
         msg.style.color = '#81c784';
         msg.textContent = 'Updated! Graph will refresh in ~30 seconds.';
       } catch (err) {
