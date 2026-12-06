@@ -7,30 +7,65 @@
   <style>
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #121212; color: #fff; padding: 20px; max-width: 440px; margin: 0 auto;
+      background: #121212;
+      color: #ffffff;
+      padding: 20px;
+      max-width: 440px;
+      margin: 0 auto;
     }
-    h2 { font-size: 20px; margin-bottom: 16px; color: #64b5f6; }
-    label { display: block; font-size: 13px; color: #bbb; margin-top: 12px; margin-bottom: 4px; }
+    h2 {
+      font-size: 20px;
+      margin-bottom: 16px;
+      color: #64b5f6;
+    }
+    label {
+      display: block;
+      font-size: 13px;
+      color: #bbbbbb;
+      margin-top: 12px;
+      margin-bottom: 4px;
+    }
     input {
-      width: 100%; padding: 12px; font-size: 16px; border-radius: 8px;
-      border: 1px solid #333; background: #1e1e1e; color: #fff; box-sizing: border-box;
+      width: 100%;
+      padding: 12px;
+      font-size: 16px;
+      border-radius: 8px;
+      border: 1px solid #333333;
+      background: #1e1e1e;
+      color: #ffffff;
+      box-sizing: border-box;
     }
     button {
-      width: 100%; padding: 14px; margin-top: 20px; font-size: 16px; font-weight: bold;
-      background: #2196f3; color: #fff; border: none; border-radius: 8px; cursor: pointer;
+      width: 100%;
+      padding: 14px;
+      margin-top: 20px;
+      font-size: 16px;
+      font-weight: bold;
+      background: #2196f3;
+      color: #ffffff;
+      border: none;
+      border-radius: 8px;
+      cursor: pointer;
     }
-    button:active { background: #1976d2; }
-    #msg { margin-top: 14px; font-size: 14px; text-align: center; }
+    button:active {
+      background: #1976d2;
+    }
+    #msg {
+      margin-top: 14px;
+      font-size: 14px;
+      text-align: center;
+      line-height: 1.4;
+    }
   </style>
 </head>
 <body>
   <h2>Update Google Scholar Stats</h2>
 
-  <label>GitHub Token (Saved securely on your phone only)</label>
+  <label>GitHub Token (Saved locally on your phone only)</label>
   <input type="password" id="token" placeholder="github_pat_...">
 
   <label>Total Citations</label>
-  <input type="number" id="citations" placeholder="e.g. 295">
+  <input type="number" id="citations" placeholder="e.g. 289">
 
   <label>h-index</label>
   <input type="number" id="hIndex" placeholder="e.g. 12">
@@ -42,7 +77,7 @@
   <input type="text" id="years" value="2020, 2021, 2022, 2023, 2024, 2025, 2026">
 
   <label>Citations per Year (comma-separated)</label>
-  <input type="text" id="counts" placeholder="e.g. 10, 36, 42, 40, 62, 55, 50">
+  <input type="text" id="counts" placeholder="e.g. 10, 36, 42, 40, 62, 55, 44">
 
   <button onclick="saveData()">Save & Update Website</button>
   <div id="msg"></div>
@@ -52,20 +87,27 @@
     const REPO = 'rajeev2007.github.io';
     const PATH = 'data.json';
 
-    // Load saved token & current data.json on open
     document.getElementById('token').value = localStorage.getItem('gh_scholar_token') || '';
-    fetch('data.json?t=' + Date.now()).then(r => r.json()).then(d => {
-      document.getElementById('citations').value = d.citations || '';
-      document.getElementById('hIndex').value = d.hIndex || '';
-      document.getElementById('i10Index').value = d.i10Index || '';
-      if (d.years) document.getElementById('years').value = d.years.join(', ');
-      if (d.counts) document.getElementById('counts').value = d.counts.join(', ');
-    }).catch(() => {});
+
+    fetch('data.json?t=' + Date.now())
+      .then(r => r.json())
+      .then(d => {
+        document.getElementById('citations').value = d.citations || '';
+        document.getElementById('hIndex').value = d.hIndex || '';
+        document.getElementById('i10Index').value = d.i10Index || '';
+        if (d.years) document.getElementById('years').value = d.years.join(', ');
+        if (d.counts) document.getElementById('counts').value = d.counts.join(', ');
+      })
+      .catch(() => {});
 
     async function saveData() {
       const msg = document.getElementById('msg');
       const token = document.getElementById('token').value.trim();
-      if (!token) { msg.style.color = '#ff8a80'; msg.textContent = 'Enter your GitHub Token first.'; return; }
+      if (!token) {
+        msg.style.color = '#ff8a80';
+        msg.textContent = 'Enter your GitHub Token first.';
+        return;
+      }
       localStorage.setItem('gh_scholar_token', token);
 
       const payload = {
@@ -79,26 +121,35 @@
       msg.style.color = '#90caf9';
       msg.textContent = 'Updating GitHub...';
 
-      const apiUrl = `https://github.com{OWNER}/${REPO}/contents/${PATH}`;
-      const headers = { 'Authorization': `Bearer ${token}`, 'Accept': 'application/vnd.github+json' };
+      const apiHost = ['api', 'github', 'com'].join('.');
+      const apiUrl = 'https://' + apiHost + `/repos/${OWNER}/${REPO}/contents/${PATH}`;
+      const headers = {
+        'Authorization': `Bearer ${token}`,
+        'Accept': 'application/vnd.github+json'
+      };
 
       try {
-        // Get current file SHA
         const getRes = await fetch(apiUrl, { headers });
         const fileInfo = getRes.ok ? await getRes.json() : {};
 
         const contentB64 = btoa(unescape(encodeURIComponent(JSON.stringify(payload, null, 2))));
+        const putBody = {
+          message: 'Update Google Scholar stats from mobile',
+          content: contentB64
+        };
+        if (fileInfo.sha) {
+          putBody.sha = fileInfo.sha;
+        }
+
         const putRes = await fetch(apiUrl, {
           method: 'PUT',
           headers,
-          body: JSON.stringify({
-            message: 'Update Google Scholar stats from mobile',
-            content: contentB64,
-            sha: fileInfo.sha
-          })
+          body: JSON.stringify(putBody)
         });
 
-        if (!putRes.ok) throw new Error('GitHub rejected update (check token permissions)');
+        if (!putRes.ok) {
+          throw new Error('GitHub rejected update (verify token has Contents: Read & Write)');
+        }
         msg.style.color = '#81c784';
         msg.textContent = 'Updated! Graph will refresh in ~30 seconds.';
       } catch (err) {
